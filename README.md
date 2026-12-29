@@ -14,6 +14,7 @@
 - 📅 **自动计算账号年龄**：精确到“X 年 X 个月 X 天”，并显示总天数。
 - 📊 **展示公开统计数据**：公开仓库数、粉丝数、关注数、公开 Gist 数。
 - 🗂️ **批量查询模式**：切换到“批量查询”后，按行输入多个用户名（回车分隔），右侧只显示每个账号的年龄；查不到的用户名会显示错误提示。
+- ✂️ **自动清理后缀**：用户名中 `--` 及其后的内容会被自动忽略（如 `user----name@icloud.com` 按 `user` 查询）。
 - ⚡ **智能认证代理**：后端通过环境变量 `GITHUB_TOKEN` 自动选择认证模式（未认证 60 次/小时，认证后 5000 次/小时）。
 - 🎨 **现代化 UI**：毛玻璃质感、柔和渐变、响应式设计，适配桌面与移动端。
 - 🔐 **令牌安全**：令牌存储在 Cloudflare 环境变量中，永不暴露给前端。
@@ -23,7 +24,7 @@
 
 ## 🖥️ 在线演示
 
-<img width="1337" height="866" alt="image" src="https://github.com/user-attachments/assets/138b4ca4-ea4f-4552-a68e-d4907d83023c" />
+<img width="1919" height="932" alt="image" src="https://github.com/user-attachments/assets/f9c60e08-2f93-42a0-9f1a-564e522df3cf" />
 
 访问 [https://gh-profile-radar.pages.dev](https://gh-profile-radar.pages.dev) 即可体验（由作者部署，可能会因频率限制暂时不可用）。
 
