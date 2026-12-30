@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Token 管理 · gh-profile-radar</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --text: #0b1a2f;
+      --secondary: #3d556b;
+      --muted: #6a7f94;
+      --accent: #1a6e4b;
+      --danger: #b33a3a;
+      --radius: 20px;
+      --shadow: 0 20px 60px rgba(0, 20, 40, 0.12);
+    }
+
+    body {
+      min-height: 100vh;
+      padding: 32px 20px;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text);
+      background: linear-gradient(145deg, #eef2f7 0%, #d9e2ef 100%);
+    }
+
+    .page {
+      width: 100%;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      flex: 0 0 48px;
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      background: #0b1a2f;
+      color: #fff;
+      font-size: 22px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+    }
+
+    h1 {
+      font-size: clamp(22px, 3vw, 30px);
+      letter-spacing: -0.02em;
+    }
+
+    .brand-text p {
+      margin-top: 6px;
+      color: var(--secondary);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .back {
+      flex: 0 0 auto;
+      padding: 8px 14px;
+      border: 1px solid rgba(0, 0, 0, 0.05);
+      border-radius: 40px;
+      background: rgba(255, 255, 255, 0.7);
+      color: var(--secondary);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      transition: color 0.2s ease;
+    }
+
+    .back:hover {
+      color: var(--accent);
+    }
+
+    .panel {
+      padding: 24px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      border-radius: var(--radius);
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: var(--shadow);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .panel-head h2 {
+      font-size: 18px;
+    }
+
+    .count {
+      display: inline-grid;
+      place-items: center;
+      min-width: 28px;
+      height: 28px;
+      margin-left: 6px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: #e5f4eb;
+      color: #0e4d32;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 18px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s ease, opacity 0.2s ease;
+    }
+
+    .btn:hover {
+      background: #145a3d;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn.ghost {
+      background: rgba(0, 0, 0, 0.05);
+      color: var(--secondary);
+    }
+
+    .btn.ghost:hover {
+      background: rgba(0, 0, 0, 0.09);
+    }
+
+    .status {
+      margin: 14px 0 6px;
+      color: var(--secondary);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .status.error {
+      color: var(--danger);
+    }
+
+    .token-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .token-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding: 14px 16px;
+      border: 1px solid rgba(0, 0, 0, 0.04);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.75);
+    }
+
+    .token-index {
+      flex: 0 0 44px;
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: #0b1a2f;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .token-user {
+      flex: 1 1 140px;
+      min-width: 0;
+    }
+
+    .token-user .label {
+      display: block;
+      margin-bottom: 2px;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.4px;
+    }
+
+    .token-user strong {
+      font-size: 16px;
+      word-break: break-all;
+    }
+
+    .token-user strong.invalid {
+      color: var(--danger);
+    }
+
+    .quota {
+      flex: 1 1 230px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: right;
+    }
+
+    .quota-main {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .quota-sub {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .quota[data-state="ok"] .quota-main {
+      color: #0b6b45;
+    }
+
+    .quota[data-state="error"] .quota-main {
+      color: var(--danger);
+    }
+
+    .quota[data-state="loading"] .quota-main {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 18px 12px;
+      }
+
+      .hero {
+        flex-direction: column;
+      }
+
+      .panel {
+        padding: 18px;
+      }
+
+      .quota {
+        flex-basis: 100%;
+        text-align: left;
+      }
+
+      .probe-btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="brand-row">
+        <div class="brand-icon" aria-hidden="true">📡</div>
+        <div class="brand-text">
+          <h1>Token 管理</h1>
+          <p>查看已配置的 GitHub Token 数量与所属用户，点击“探测”查询剩余额度。Token 内容不会返回浏览器。</p>
+        </div>
+      </div>
+      <a class="back" href="/">← 返回查询页</a>
+    </header>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>已配置 Token <span id="token-count" class="count">–</span></h2>
+        <button id="probe-all" class="btn ghost" type="button" disabled>探测全部</button>
+      </div>
+      <p id="status" class="status" role="status">正在加载…</p>
+      <ul id="token-list" class="token-list"></ul>
+    </section>
+  </main>
+
+  <script>
+    const tokenCountEl = document.querySelector("#token-count");
+    const probeAllButton = document.querySelector("#probe-all");
+    const statusEl = document.querySelector("#status");
+    const listEl = document.querySelector("#token-list");
+
+    const rowRefs = new Map();
+
+    function formatNumber(value) {
+      return new Intl.NumberFormat("zh-CN").format(value);
+    }
+
+    function setStatus(text, type = "info") {
+      statusEl.textContent = text;
+      statusEl.classList.toggle("error", type === "error");
+    }
+
+    function createRow(item) {
+      const li = document.createElement("li");
+      li.className = "token-row";
+      li.dataset.index = String(item.index);
+
+      const indexEl = document.createElement("span");
+      indexEl.className = "token-index";
+      indexEl.textContent = `#${item.index + 1}`;
+
+      const userWrap = document.createElement("div");
+      userWrap.className = "token-user";
+
+      const userLabel = document.createElement("span");
+      userLabel.className = "label";
+      userLabel.textContent = "用户名";
+
+      const userEl = document.createElement("strong");
+      userEl.textContent = item.username || "—";
+      if (item.status === "invalid") userEl.classList.add("invalid");
+
+      userWrap.append(userLabel, userEl);
+
+      const quota = document.createElement("div");
+      quota.className = "quota";
+      quota.dataset.state = "idle";
+
+      const quotaMain = document.createElement("span");
+      quotaMain.className = "quota-main";
+
+      const quotaSub = document.createElement("span");
+      quotaSub.className = "quota-sub";
+
+      quota.append(quotaMain, quotaSub);
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn probe-btn";
+      button.textContent = "探测";
+
+      if (item.status === "invalid") {
+        quota.dataset.state = "error";
+        quotaMain.textContent = "Token 无效";
+        quotaSub.textContent = item.error || "";
+      } else if (item.status === "error") {
+        quota.dataset.state = "error";
+        quotaMain.textContent = "无法获取用户名";
+        quotaSub.textContent = item.error || "";
+      } else {
+        quotaMain.textContent = "未探测";
+      }
+
+      li.append(indexEl, userWrap, quota, button);
+
+      const ref = { li, userEl, quota, quotaMain, quotaSub, button, index: item.index };
+      button.addEventListener("click", () => probeOne(ref));
+      return ref;
+    }
+
+    function renderProbe(ref, data) {
+      if (data.username) {
+        ref.userEl.textContent = data.username;
+        ref.userEl.classList.remove("invalid");
+      }
+
+      if (data.status === "ok" && typeof data.remaining === "number") {
+        ref.quota.dataset.state = "ok";
+        const limitText =
+          typeof data.limit === "number" ? ` / ${formatNumber(data.limit)}` : "";
+        ref.quotaMain.textContent = `剩余 ${formatNumber(data.remaining)}${limitText}`;
+
+        const parts = [];
+        if (typeof data.used === "number") parts.push(`已用 ${formatNumber(data.used)}`);
+        if (data.reset) parts.push(`重置 ${new Date(data.reset * 1000).toLocaleString()}`);
+        ref.quotaSub.textContent = parts.join(" · ");
+      } else if (data.status === "invalid") {
+        ref.quota.dataset.state = "error";
+        ref.quotaMain.textContent = "Token 无效";
+        ref.quotaSub.textContent = data.error || "";
+      } else {
+        ref.quota.dataset.state = "error";
+        ref.quotaMain.textContent = "探测失败";
+        ref.quotaSub.textContent = data.error || "";
+      }
+    }
+
+    async function probeOne(ref) {
+      ref.button.disabled = true;
+      ref.button.textContent = "探测中…";
+      ref.quota.dataset.state = "loading";
+      ref.quotaMain.textContent = "查询中…";
+      ref.quotaSub.textContent = "";
+
+      try {
+        const response = await fetch(`/api/admin?probe=${ref.index}`);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || `请求失败（HTTP ${response.status}）`);
+        }
+        renderProbe(ref, data);
+      } catch (error) {
+        ref.quota.dataset.state = "error";
+        ref.quotaMain.textContent = "探测失败";
+        ref.quotaSub.textContent = (error && error.message) || "";
+      } finally {
+        ref.button.disabled = false;
+        ref.button.textContent = "探测";
+      }
+    }
+
+    async function probeAll() {
+      if (rowRefs.size === 0) return;
+      probeAllButton.disabled = true;
+      probeAllButton.textContent = "探测中…";
+
+      for (const ref of rowRefs.values()) {
+        await probeOne(ref);
+      }
+
+      probeAllButton.disabled = false;
+      probeAllButton.textContent = "探测全部";
+      setStatus(`已探测 ${rowRefs.size} 个 Token。`);
+    }
+
+    async function load() {
+      try {
+        const response = await fetch("/api/admin");
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || `加载失败（HTTP ${response.status}）`);
+        }
+
+        const tokens = Array.isArray(data.tokens) ? data.tokens : [];
+        tokenCountEl.textContent = String(
+          typeof data.count === "number" ? data.count : tokens.length
+        );
+
+        listEl.replaceChildren();
+        rowRefs.clear();
+
+        for (const item of tokens) {
+          const ref = createRow(item);
+          rowRefs.set(item.index, ref);
+          listEl.append(ref.li);
+        }
+
+        if (tokens.length === 0) {
+          probeAllButton.disabled = true;
+          setStatus("尚未配置任何 GITHUB_TOKEN 环境变量。");
+        } else {
+          probeAllButton.disabled = false;
+          setStatus(`共 ${tokens.length} 个 Token，点击“探测”查看剩余额度。`);
+        }
+      } catch (error) {
+        setStatus(`加载失败：${(error && error.message) || "未知错误"}`, "error");
+        probeAllButton.disabled = true;
+      }
+    }
+
+    probeAllButton.addEventListener("click", probeAll);
+    load();
+  </script>
+</body>
+</html>
