@@ -15,7 +15,7 @@
 - 📊 **展示公开统计数据**：公开仓库数、粉丝数、关注数、公开 Gist 数。
 - 🗂️ **批量查询模式**：切换到“批量查询”后，按行输入多个用户名（回车分隔），右侧只显示每个账号的年龄；查不到的用户名会显示错误提示。
 - ✂️ **自动清理后缀**：用户名中 `--` 及其后的内容会被自动忽略（如 `user----name@icloud.com` 按 `user` 查询）。
-- ⚡ **智能认证代理**：后端通过环境变量 `GITHUB_TOKEN` 自动选择认证模式（未认证 60 次/小时，认证后 5000 次/小时）。
+- ⚡ **智能认证代理**：支持配置多个 GitHub Token（`GITHUB_TOKEN_1`、`GITHUB_TOKEN_2` … 或 `GITHUB_TOKENS`），某个 Token 的 5000 次/小时用完后会自动切换到下一个；未配置时使用未认证请求（60 次/小时）。
 - 🎨 **现代化 UI**：毛玻璃质感、柔和渐变、响应式设计，适配桌面与移动端。
 - 🔐 **令牌安全**：令牌存储在 Cloudflare 环境变量中，永不暴露给前端。
 - 🚀 **一键部署**：基于 Cloudflare Pages Functions，无需管理服务器。
@@ -70,8 +70,11 @@
 
 5. **设置环境变量（重要）**  
    在 **环境变量（高级）** 部分添加：
-   - 变量名：`GITHUB_TOKEN`
-   - 值：粘贴第 2 步生成的令牌（若留空则使用未认证请求，限额 60 次/小时）
+   - 变量名：`GITHUB_TOKEN`，值：粘贴第 2 步生成的令牌（单个令牌时使用）
+   - 需要多个令牌时，继续添加 `GITHUB_TOKEN_1`、`GITHUB_TOKEN_2` …（或将多个令牌用逗号写到 `GITHUB_TOKENS`）
+   - 若都不设置则使用未认证请求，限额 60 次/小时
+
+   后端按 `GITHUB_TOKEN` → `GITHUB_TOKENS` → `GITHUB_TOKEN_1、GITHUB_TOKEN_2 …` 的顺序取用：当前 Token 的 5000 次/小时用完后会自动切换到下一个，等待重置后可继续使用；所有 Token 都耗尽时返回 403 并提示最近的重置时间。
 
    > 提示：环境变量可在部署后随时修改并重新部署。
 
@@ -98,7 +101,8 @@
 3. **设置本地环境变量**（可选）  
    创建 `.dev.vars` 文件：
    ```env
-   GITHUB_TOKEN=your_personal_access_token
+   GITHUB_TOKEN_1=your_personal_access_token_1
+   GITHUB_TOKEN_2=your_personal_access_token_2
    ```
 
 ---
@@ -111,11 +115,17 @@ gh-profile-radar/
 ├── functions/
 │   └── api/
 │       └── github.js         # Pages Functions 后端代理
+├── api/
+│   └── github.js             # Vercel Serverless 后端代理
+├── lib/
+│   └── github-tokens.js      # 多 Token 收集与自动轮换
+├── vercel.json
 └── README.md
 ```
 
 - **前端**：单页应用，包含所有样式与交互逻辑。
 - **后端代理**：接收前端请求，携带令牌（如果有）转发至 GitHub API，并返回结果或友好错误信息。
+- **Token 轮换**：`lib/github-tokens.js` 负责解析环境变量中的多个 Token，并根据 GitHub 返回的速率限制自动切换。
 
 ---
 
@@ -123,14 +133,21 @@ gh-profile-radar/
 
 | 环境变量 | 必填 | 说明 |
 | :--- | :--- | :--- |
-| `GITHUB_TOKEN` | 否 | GitHub Personal Access Token。若不设置，则使用未认证请求（限额 60 次/小时）；设置后限额提升至 5000 次/小时。 |
+| `GITHUB_TOKEN` | 否 | 单个 GitHub Personal Access Token，兼容旧配置。 |
+| `GITHUB_TOKEN_1`、`GITHUB_TOKEN_2` … | 否 | 多个 Token，按编号顺序使用；某个额度用完后自动切换下一个。 |
+| `GITHUB_TOKENS` | 否 | 多个 Token 用逗号/空格/换行分隔，适合一次性配置。 |
+
+可按需组合以上多种写法，后端会去重后按 `GITHUB_TOKEN` → `GITHUB_TOKENS` → 编号顺序取用。未配置任何 Token 时使用未认证请求（限额 60 次/小时）。
+
+> 切换逻辑基于 GitHub 响应头 `X-RateLimit-Remaining` / `X-RateLimit-Reset`：Token 额度归零后会被跳过，直到重置时间；遇到返回 401 的失效 Token、返回 403/429 的限流 Token 也会自动换下一个。当前额度状态保存在函数实例内存中，实例回收后会重新按顺序探测，不影响正确性。
 
 ---
 
 ## 🔒 安全注意事项
 
-- 令牌仅存储在 Cloudflare 环境变量中，**不会发送到浏览器**，完全避免前端泄露风险。
+- 令牌仅存储在 Cloudflare / Vercel 环境变量中，**不会发送到浏览器**，完全避免前端泄露风险。
 - 该令牌无需任何权限（`repo`、`user` 等均不需勾选），仅用于提高 API 速率限制。
+- 配置多个 Token 时，同样建议只在环境变量中配置、不要写入代码仓库；所有 Token 都不会下发到前端。
 - 建议定期更换令牌，并确保仅在受信任的 Pages 项目中使用。
 
 ---
@@ -184,6 +201,10 @@ gh-profile-radar/
    | 变量名 | 值 |
    |---|---|
    | `GITHUB_TOKEN` | 粘贴你的 Personal Access Token（可选，留空则限额 60 次/小时） |
+   | `GITHUB_TOKEN_1`、`GITHUB_TOKEN_2` … | 可选，配置多个 Token 时按编号使用，某个额度用完自动切换下一个 |
+   | `GITHUB_TOKENS` | 可选，多个 Token 用逗号分隔 |
+
+   Vercel 的 Token 轮换逻辑与 Cloudflare 版本一致（共用 `lib/github-tokens.js`）。
 
 5. **点击 Deploy**
 
@@ -199,8 +220,11 @@ vercel dev
 默认在 `http://localhost:3000` 启动，环境变量通过 `.env.local` 加载：
 
 ```
-GITHUB_TOKEN=your_personal_access_token
+GITHUB_TOKEN_1=your_personal_access_token_1
+GITHUB_TOKEN_2=your_personal_access_token_2
 ```
+
+（单个 Token 时继续使用 `GITHUB_TOKEN=...` 即可。）
 
 ### 与 Cloudflare Pages 的差异
 
