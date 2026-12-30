@@ -18,6 +18,7 @@
 - ⚡ **智能认证代理**：支持配置多个 GitHub Token（`GITHUB_TOKEN_1`、`GITHUB_TOKEN_2` … 或 `GITHUB_TOKENS`），某个 Token 的 5000 次/小时用完后会自动切换到下一个；未配置时使用未认证请求（60 次/小时）。
 - 🎨 **现代化 UI**：毛玻璃质感、柔和渐变、响应式设计，适配桌面与移动端。
 - 🔐 **令牌安全**：令牌存储在 Cloudflare 环境变量中，永不暴露给前端。
+- 🛠️ **Token 管理页**：访问 `/admin` 可查看已配置 Token 的数量与所属用户名，并可逐个或批量探测剩余额度；所有接口都不会返回 Token 内容。
 - 🚀 **一键部署**：基于 Cloudflare Pages Functions，无需管理服务器。
 
 ---
@@ -112,13 +113,17 @@
 ```
 gh-profile-radar/
 ├── index.html                # 前端主页面
+├── admin.html                # Token 管理页（/admin）
 ├── functions/
 │   └── api/
-│       └── github.js         # Pages Functions 后端代理
+│       ├── github.js         # Pages Functions 后端代理
+│       └── admin.js          # Token 管理页接口
 ├── api/
-│   └── github.js             # Vercel Serverless 后端代理
+│   ├── github.js             # Vercel Serverless 后端代理
+│   └── admin.js              # Vercel Token 管理页接口
 ├── lib/
-│   └── github-tokens.js      # 多 Token 收集与自动轮换
+│   ├── github-tokens.js      # 多 Token 收集与自动轮换
+│   └── github-admin.js       # 后台用户名查询与额度探测
 ├── vercel.json
 └── README.md
 ```
@@ -126,6 +131,7 @@ gh-profile-radar/
 - **前端**：单页应用，包含所有样式与交互逻辑。
 - **后端代理**：接收前端请求，携带令牌（如果有）转发至 GitHub API，并返回结果或友好错误信息。
 - **Token 轮换**：`lib/github-tokens.js` 负责解析环境变量中的多个 Token，并根据 GitHub 返回的速率限制自动切换。
+- **Token 管理页**：`/admin` 展示 Token 数量与所属用户名，并支持探测剩余额度，任何接口都不会返回 Token 内容。
 
 ---
 
@@ -140,6 +146,25 @@ gh-profile-radar/
 可按需组合以上多种写法，后端会去重后按 `GITHUB_TOKEN` → `GITHUB_TOKENS` → 编号顺序取用。未配置任何 Token 时使用未认证请求（限额 60 次/小时）。
 
 > 切换逻辑基于 GitHub 响应头 `X-RateLimit-Remaining` / `X-RateLimit-Reset`：Token 额度归零后会被跳过，直到重置时间；遇到返回 401 的失效 Token、返回 403/429 的限流 Token 也会自动换下一个。当前额度状态保存在函数实例内存中，实例回收后会重新按顺序探测，不影响正确性。
+
+---
+
+## 🛠️ Token 管理页（/admin）
+
+部署后访问 `/admin`，可以看到：
+
+- 当前配置的 GITHUB_TOKEN 数量；
+- 每个 Token 对应的 GitHub 用户名；
+- 每个 Token 的“探测”按钮，用于查询剩余额度（另有“探测全部”按钮）。
+
+后台通过 GitHub `/user` 获取用户名、通过 `/rate_limit` 读取核心额度（该接口不消耗额度），返回的字段只有用户名、额度、已用量与重置时间，**任何接口都不会返回 Token 内容**。
+
+接口：
+
+- `GET /api/admin`：返回 Token 数量与用户名列表；
+- `GET /api/admin?probe=<index>`：探测第 `index` 个 Token（从 0 开始）的剩余额度。
+
+> 该页面按需求不设访问控制，任何知道地址的人都能查看 Token 数量和所属用户名，以及额度信息。
 
 ---
 
