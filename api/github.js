@@ -1,92 +1,92 @@
-// api/github.js - Vercel Serverless Function
-// Compatible with Vercel deployment alongside the existing Cloudflare Pages Functions
-
-export default async function handler(req, res) {
-  // CORS headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(204).end();
-  }
-
-  const { username } = req.query;
-
-  if (!username) {
-    return res.status(400).json({ error: '缺少 username 参数' });
-  }
-
-  const token = process.env.GITHUB_TOKEN || '';
-  const hasToken = !!token;
-
-  const headers = {
-    'Accept': 'application/vnd.github+json',
-    'User-Agent': 'gh-profile-radar (https://gh-profile-radar.vercel.app)'
-  };
-  if (hasToken) {
-    headers['Authorization'] = `token ${token}`;
-  }
-
+// functions/api/github.js
+import { collectTokens, requestGithubUser } from "../../lib/github-tokens.js";
+function jsonResponse(data, status) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json" }
+  });
+}
+async function readGithubMessage(response) {
+  if (!response) return "";
   try {
-    const apiUrl = `https://api.github.com/users/${encodeURIComponent(username)}`;
-    const response = await fetch(apiUrl, { headers });
-
-    // 403 handling
-    if (response.status === 403) {
-      let rawMessage = '';
-      let rateLimitInfo = '';
-
-      try {
-        const errorData = await response.json();
-        rawMessage = errorData.message || '';
-      } catch (_) {
-        rawMessage = response.statusText || '';
-      }
-
-      const limit = response.headers.get('X-RateLimit-Limit');
-      const remaining = response.headers.get('X-RateLimit-Remaining');
-      const reset = response.headers.get('X-RateLimit-Reset');
-      if (limit && remaining) {
-        rateLimitInfo = `限额 ${limit} 次/小时，剩余 ${remaining} 次`;
-        if (reset) {
-          const resetDate = new Date(parseInt(reset) * 1000);
-          rateLimitInfo += `，重置时间 ${resetDate.toLocaleString()}`;
-        }
-      }
-
-      let userFriendly = '';
-      if (hasToken) {
-        if (rawMessage.toLowerCase().includes('rate limit') || (rateLimitInfo && parseInt(remaining) === 0)) {
-          userFriendly = `已认证但频率限制已用完（${rateLimitInfo}）。请等待重置后再试。`;
-        } else {
-          userFriendly = `已配置令牌但请求仍被拒绝。这通常是因为 Vercel 出口 IP 被 GitHub 临时限制（次要速率限制）。\n建议：\n1. 等待 5～30 分钟自动恢复；\n2. 若持续存在，可联系 GitHub 支持或使用其他代理出口。`;
-          if (rateLimitInfo) {
-            userFriendly += `\n（GitHub 头部信息：${rateLimitInfo}）`;
-          }
-        }
-      } else {
-        userFriendly = `未配置认证令牌，GitHub 未认证请求限制为 60 次/小时。\n建议：等待一小时后恢复，或在 Vercel 环境变量中设置 GITHUB_TOKEN 提升限额至 5000 次/小时。`;
-      }
-
-      const finalMessage = rawMessage ? `${userFriendly}\n（API 返回：${rawMessage}）` : userFriendly;
-      return res.status(403).json({ error: finalMessage });
-    }
-
-    // 404 handling
-    if (response.status === 404) {
-      return res.status(404).json({ error: '没有找到这个 GitHub 用户。' });
-    }
-
-    // other errors
-    if (!response.ok) {
-      const errorText = await response.text();
-      return res.status(response.status).json({ error: `GitHub API 异常 (${response.status}): ${errorText}` });
-    }
-
-    const userData = await response.json();
-    return res.status(200).json(userData);
-  } catch (error) {
-    return res.status(500).json({ error: error.message || '代理请求失败' });
+    const data = await response.json();
+    return data && data.message ? data.message : "";
+  } catch (_) {
+    return "";
   }
+}
+function exhaustedMessage(tokenCount, resetAt, detail) {
+  let message = `已配置的 ${tokenCount} 个 GITHUB_TOKEN 额度均已用完或暂时不可用。`;
+  if (resetAt) {
+    message += `\n最近的重置时间：${new Date(resetAt * 1000).toLocaleString()}`;
+  }
+  message += `\n请等待重置，或继续添加 GITHUB_TOKEN_${tokenCount + 1} 等环境变量。`;
+  if (detail) {
+    message += `\n（API 返回：${detail}）`;
+  }
+  return message;
+}
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const username = url.searchParams.get("username");
+  if (!username) {
+    return jsonResponse({ error: "缺少 username 参数" }, 400);
+  }
+  const tokens = collectTokens(env);
+  const hasTokens = tokens.length > 0;
+  let result;
+  try {
+    result = await requestGithubUser(username, tokens, {
+      userAgent: "gh-profile-radar (https://gh-profile-radar.pages.dev)"
+    });
+  } catch (error) {
+    return jsonResponse({ error: error.message || "代理请求失败" }, 500);
+  }
+  // 所有 Token 都已用完 / 无效 / 被拒绝
+  if (result.allExhausted) {
+    return jsonResponse(
+      {
+        error: exhaustedMessage(
+          tokens.length,
+          result.resetAt,
+          await readGithubMessage(result.response)
+        )
+      },
+      403
+    );
+  }
+  const response = result.response;
+  // 处理 404
+  if (response.status === 404) {
+    return jsonResponse({ error: "没有找到这个 GitHub 用户。" }, 404);
+  }
+  // 处理 403 / 429（匿名请求被限流，或 Token 遇到未归类的拒绝）
+  if (response.status === 403 || response.status === 429) {
+    let rawMessage = "";
+    try {
+      const errorData = await response.json();
+      rawMessage = errorData.message || "";
+    } catch (_) {
+      rawMessage = response.statusText || "";
+    }
+    let userFriendly = "";
+    if (!hasTokens) {
+      userFriendly = `未配置认证令牌，GitHub 未认证请求限制为 60 次/小时。\n建议：等待一小时后恢复，或在 Cloudflare Pages 环境变量中设置 GITHUB_TOKEN（支持 GITHUB_TOKEN_1、GITHUB_TOKEN_2 … 自动轮换）。`;
+    } else {
+      userFriendly = `已配置 GITHUB_TOKEN，但请求仍被 GitHub 拒绝。\n建议：等待 5～30 分钟重试，或添加更多 GITHUB_TOKEN 环境变量。`;
+    }
+    const finalMessage = rawMessage ? `${userFriendly}\n（API 返回：${rawMessage}）` : userFriendly;
+    return jsonResponse({ error: finalMessage }, response.status);
+  }
+  // 其他错误
+  if (!response.ok) {
+    const errorText = await response.text();
+    return jsonResponse(
+      { error: `GitHub API 异常 (${response.status}): ${errorText}` },
+      response.status
+    );
+  }
+  const userData = await response.json();
+  return jsonResponse(userData, 200);
 }
